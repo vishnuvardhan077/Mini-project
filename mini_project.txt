@@ -1,0 +1,232 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_SEATS 5
+#define MAX_NAME_LENGTH 50
+#define MAX_EMAIL_LENGTH 100
+
+// Structure for a student
+typedef struct {
+    int id;
+    char name[MAX_NAME_LENGTH];
+    int age;
+    char email[MAX_EMAIL_LENGTH];
+} Student;
+
+// Structure for a queue node (for waiting list)
+typedef struct QueueNode {
+    Student student;
+    struct QueueNode* next;
+} QueueNode;
+
+// Structure for a queue
+typedef struct {
+    QueueNode* front;
+    QueueNode* rear;
+    int size;
+} Queue;
+
+// Global counter for auto-generated IDs
+int nextID = 1;
+
+// Function prototypes
+void initQueue(Queue* q);
+int isQueueEmpty(Queue* q);
+void enqueue(Queue* q, Student student);
+Student dequeue(Queue* q);
+void displayQueue(Queue* q);
+void registerStudent(Student enrolled[], int* enrolledCount, Queue* waitingList);
+void displayStatus(Student enrolled[], int enrolledCount, Queue* waitingList);
+void removeStudent(Student enrolled[], int* enrolledCount, Queue* waitingList);
+
+int main() {
+    Student enrolledStudents[MAX_SEATS];
+    int enrolledCount = 0;
+    Queue waitingList;
+    initQueue(&waitingList);
+    int choice;
+    printf("$$$ Course Registration Portal $$$\n");
+    do {
+        printf("\n1. Register Student\n");
+        printf("2. Display Enrollment Status\n");
+        printf("3. Remove Student (Admin)\n");
+        printf("4. Exit\n");
+        printf("Enter your choice: ");
+        scanf("%d", &choice);
+        switch(choice) {
+            case 1:
+                registerStudent(enrolledStudents, &enrolledCount, &waitingList);
+                break;
+            case 2:
+                displayStatus(enrolledStudents, enrolledCount, &waitingList);
+                break;
+            case 3:
+                removeStudent(enrolledStudents, &enrolledCount, &waitingList);
+                break;
+            case 4:
+                printf("Exiting program...\n");
+                break;
+            default:
+                printf("Invalid choice. Please try again.\n");
+        }
+    } while(choice != 4);
+    
+    // Free any remaining nodes in the waiting list
+    while (!isQueueEmpty(&waitingList)) {
+        dequeue(&waitingList);
+    }
+    return 0;
+}
+
+// Initialize the queue
+void initQueue(Queue* q) {
+    q->front = NULL;
+    q->rear = NULL;
+    q->size = 0;
+}
+
+// Check if queue is empty
+int isQueueEmpty(Queue* q) {
+    return q->front == NULL;
+}
+
+// Add a student to the waiting list (enqueue)
+void enqueue(Queue* q, Student student) {
+    QueueNode* newNode = (QueueNode*)malloc(sizeof(QueueNode));
+    if (!newNode) {
+        printf("Memory allocation failed!\n");
+        return;
+    }
+    newNode->student = student;
+    newNode->next = NULL;
+    if (isQueueEmpty(q)) {
+        q->front = newNode;
+    } else {
+        q->rear->next = newNode;
+    }
+    q->rear = newNode;
+    q->size++;
+}
+
+// Remove a student from the waiting list (dequeue)
+Student dequeue(Queue* q) {
+    if (isQueueEmpty(q)) {
+        Student emptyStudent = {0, "", 0, ""};
+        return emptyStudent;
+    }
+    QueueNode* temp = q->front;
+    Student student = temp->student;
+    q->front = q->front->next;
+    if (q->front == NULL) {
+        q->rear = NULL;
+    }
+    free(temp);
+    q->size--;
+    return student;
+}
+
+// Display the waiting list
+void displayQueue(Queue* q) {
+    if (isQueueEmpty(q)) {
+        printf("Waiting list is empty.\n");
+        return;
+    }
+    printf("Waiting List (%d students):\n", q->size);
+    QueueNode* current = q->front;
+    int position = 1;
+    while (current != NULL) {
+        printf("%d. ID: %03d, Name: %s, Age: %d, Email: %s\n", 
+               position++, current->student.id, current->student.name, 
+               current->student.age, current->student.email);
+        current = current->next;
+    }
+}
+
+// Register a new student (auto-generate ID, check age, add email)
+void registerStudent(Student enrolled[], int* enrolledCount, Queue* waitingList) {
+    Student newStudent;
+    newStudent.id = nextID++;  // auto-generate ID
+    
+    printf("Enter student name: ");
+    scanf("%s", newStudent.name);
+
+    printf("Enter age: ");
+    scanf("%d", &newStudent.age);
+
+    if (newStudent.age < 14) {
+        printf("registration failed. Age must be 14 or above.\n");
+        nextID--; // rollback ID assignment
+        return;
+    }
+
+    printf("Enter email ID: ");
+    scanf("%s", newStudent.email);
+    
+    if (*enrolledCount < MAX_SEATS) {
+        enrolled[*enrolledCount] = newStudent;
+        (*enrolledCount)++;
+        printf("student %s has been enrolled with ID: %03d\n", newStudent.name, newStudent.id);
+    } else {
+        enqueue(waitingList, newStudent);
+        printf("Course is full. Student %s has been added to the waiting list (ID: %03d, Position %d).\n", 
+               newStudent.name, newStudent.id, waitingList->size);
+    }
+}
+
+// Display enrollment status
+void displayStatus(Student enrolled[], int enrolledCount, Queue* waitingList) {
+    printf("\n=== Course Enrollment Status ===\n");
+    printf("\nEnrolled Students (%d/%d):\n", enrolledCount, MAX_SEATS);
+    if (enrolledCount == 0) {
+        printf("No students enrolled yet.\n");
+    } else {
+        for (int i = 0; i < enrolledCount; i++) {
+            printf("%d. ID: %03d, Name: %s, Age: %d, Email: %s\n", 
+                   i+1, enrolled[i].id, enrolled[i].name, 
+                   enrolled[i].age, enrolled[i].email);
+        }
+    }
+    printf("\n");
+    displayQueue(waitingList);
+}
+
+// Remove a student (admin function) and promote from waiting list
+void removeStudent(Student enrolled[], int* enrolledCount, Queue* waitingList) {
+    if (*enrolledCount == 0) {
+        printf("No students are currently enrolled.\n");
+        return;
+    }
+    printf("Current enrolled students:\n");
+    for (int i = 0; i < *enrolledCount; i++) {
+        printf("%d. ID: %03d, Name: %s, Age: %d, Email: %s\n",
+               i+1, enrolled[i].id, enrolled[i].name, 
+               enrolled[i].age, enrolled[i].email);
+    }
+    int choice;
+    printf("Enter the number of the student to remove (1-%d): ", *enrolledCount);
+    scanf("%d", &choice);
+    if (choice < 1 || choice > *enrolledCount) {
+        printf("Invalid selection.\n");
+        return;
+    }
+    
+    // Remove the selected student
+    printf("Removing student %s (ID: %03d) from the course.\n", 
+           enrolled[choice-1].name, enrolled[choice-1].id);
+    
+    // Shift remaining students up in the array
+    for (int i = choice-1; i < *enrolledCount - 1; i++) {
+        enrolled[i] = enrolled[i+1];
+    }
+    (*enrolledCount)--;
+    
+    // Check if there's anyone in the waiting list
+    if (!isQueueEmpty(waitingList)) {
+        Student promotedStudent = dequeue(waitingList);
+        enrolled[*enrolledCount] = promotedStudent;
+        (*enrolledCount)++;
+        printf("Student %s (ID: %03d) has been promoted from the waiting list to enrolled.\n", 
+               promotedStudent.name, promotedStudent.id);
+}
+}
